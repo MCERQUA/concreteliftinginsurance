@@ -1,7 +1,6 @@
 "use client";
 // Add-only ACORD-style quote fields (Tier 3). Every name here is OPTIONAL and is registered
 // in public/__forms.html. No policy-number fields exist on this site by rule.
-import { useState } from "react";
 
 export type QValues = Record<string, string>;
 type Opt = string | [string, string];
@@ -644,7 +643,6 @@ function Radios({ name, value, onChange }: { name: string; value: string; onChan
 }
 
 export function QuoteExtraFields({ values, onChange, inputClass, labelClass, headingClass }: { values: QValues; onChange: (name: string, value: string) => void; inputClass: string; labelClass: string; headingClass?: string }) {
-  const [showYn, setShowYn] = useState(false);
   const h = headingClass || "text-base font-bold mt-6 mb-1";
   return (
     <div className="space-y-4">
@@ -675,11 +673,9 @@ export function QuoteExtraFields({ values, onChange, inputClass, labelClass, hea
         )
       ))}
       <fieldset className="space-y-4">
-        <legend className={h}>Underwriting questions (all optional)</legend>
-        <button type="button" onClick={() => setShowYn((x) => !x)} className="text-sm underline" aria-expanded={showYn}>
-          {showYn ? "Hide the underwriting questions" : "Answer the underwriting questions now (optional, speeds up your quote)"}
-        </button>
-        {showYn && YES_NO_QUESTIONS.map((q) => {
+        <legend className={h}>Underwriting questions (optional)</legend>
+        <p className="text-sm text-[#78716c]">You can skip these. Answering now speeds up your quote; leave any question blank if you are not sure.</p>
+        {YES_NO_QUESTIONS.map((q) => {
           const name = `yn_${q.key}`;
           const ex = `ynExplain_${q.key}`;
           return (
