@@ -621,12 +621,77 @@ const EXPLAIN_KEYS = [
 
 const EXPLAIN = new Set(EXPLAIN_KEYS);
 
+// Optional follow-up inputs revealed ONLY when the parent Y/N answer is Yes. Names are the canonical ones map_quote_125 reads
+// (general_<question>__<detail> plus the pass-5 flat names). kind: text | date | textarea | yn (Yes/No select) | select |
+// multi (checkboxes joined with ", ") | check (single "Yes" checkbox). No defaults; blank values are never sent.
+export interface Followup { name: string; label: string; kind: "text" | "date" | "textarea" | "yn" | "select" | "multi" | "check"; options?: string[]; inputMode?: string }
+const incident = (k: string, what: string): Followup[] => [
+  { name: `general_${k}__occurenceDate`, label: `Date of ${what}`, kind: "date" },
+  { name: `general_${k}__explanation`, label: `Explanation of ${what}`, kind: "textarea" },
+  { name: `general_${k}__resolution`, label: "How it was resolved", kind: "textarea" },
+  { name: `general_${k}__resolutionDate`, label: "Date resolved", kind: "date" },
+];
+const describe = (k: string): Followup[] => [{ name: `general_${k}__description`, label: "Please describe", kind: "textarea" }];
+export const FOLLOWUPS: Record<string, Followup[]> = {
+  applicantSubsidiary: [
+    { name: "general_applicantSubsidiary__parentName", label: "Parent company name", kind: "text" },
+    { name: "general_applicantSubsidiary__relationship", label: "Relationship to parent", kind: "text" },
+    { name: "general_applicantSubsidiary__ownershipPercentage", label: "Ownership percentage", kind: "text", inputMode: "decimal" },
+  ],
+  applicantHasSubsidiaries: [
+    { name: "general_applicantHasSubsidiaries__subsidiaryName", label: "Subsidiary name", kind: "text" },
+    { name: "general_applicantHasSubsidiaries__relationship", label: "Relationship to subsidiary", kind: "text" },
+    { name: "general_applicantHasSubsidiaries__ownershipPercentage", label: "Ownership percentage", kind: "text", inputMode: "decimal" },
+  ],
+  safetyProgramsExist: [
+    { name: "safetyProgramElements", label: "Which safety program elements are in place?", kind: "multi", options: ["Safety Manual", "Safety Position", "Monthly Meetings", "OSHA Compliance", "Other"] },
+    { name: "safetyOtherText", label: "Other safety program (describe)", kind: "text" },
+  ],
+  exposureFlammables: describe("exposureFlammables"),
+  otherInsurance: [{ name: "general_otherInsurance__lineOfBusiness", label: "Line of business of the other insurance", kind: "text" }],
+  coverageTerminated: [
+    { name: "general_coverageTerminated__nonPayment", label: "Terminated for non-payment", kind: "check" },
+    { name: "general_coverageTerminated__nonRenewal", label: "Non-renewed", kind: "check" },
+    { name: "general_coverageTerminated__agentStopRepresenting", label: "Agent stopped representing the applicant", kind: "check" },
+    { name: "general_coverageTerminated__underwriting", label: "Terminated for underwriting reasons", kind: "check" },
+    { name: "general_coverageTerminated__conditionCorrected", label: "A condition was corrected", kind: "check" },
+    { name: "general_coverageTerminated__conditionCorrectedDescription", label: "Describe the condition corrected", kind: "textarea" },
+  ],
+  pastAllegations: describe("pastAllegations"),
+  indictedOrConvicted: describe("indictedOrConvicted"),
+  safetyViolations: incident("safetyViolations", "violation"),
+  negativeFinancialAction: incident("negativeFinancialAction", "financial action"),
+  judgementOrLien: incident("judgementOrLien", "judgement or lien"),
+  businessInTrust: [{ name: "general_businessInTrust__name", label: "Name of the trust", kind: "text" }],
+  otherVentures: describe("otherVentures"),
+  possessDrones: describe("possessDrones"),
+  hireDroneOperators: describe("hireDroneOperators"),
+  athleticTeams: [
+    { name: "athleticSportDescription", label: "Sport", kind: "text" },
+    { name: "athleticContactSport", label: "Is it a contact sport?", kind: "yn" },
+    { name: "athleticSponsorshipExtent", label: "Extent of sponsorship", kind: "text" },
+    { name: "athleticTeamAgeGroup", label: "Age group", kind: "select", options: ["12 and Under", "13 Through 18", "Over 18"] },
+  ],
+  swimmingPool: [
+    { name: "poolConstruction", label: "Pool construction", kind: "select", options: ["Above Ground", "In Ground"] },
+    { name: "poolSafetyFeatures", label: "Pool safety features", kind: "multi", options: ["Approved Fence", "Limited Access", "Diving Board", "Slide", "Life Guard"] },
+  ],
+  rentOrLoanEquipment: [
+    { name: "rentEquipmentTypes", label: "Types of equipment rented or loaned", kind: "multi", options: ["Small Tools", "Large Equipment"] },
+    { name: "rentEquipmentInstructionGiven", label: "Is instruction given on the equipment?", kind: "yn" },
+  ],
+  leaseEmployees: [{ name: "leaseEmployeesWorkersCompCarried", label: "Is workers compensation carried on the leased employees?", kind: "yn" }],
+};
+const FOLLOWUP_PARENT: Record<string, string> = Object.fromEntries(Object.entries(FOLLOWUPS).flatMap(([k, fs]) => fs.map((f) => [f.name, `yn_${k}`])));
+
 export const YN_FIELD_NAMES: string[] = YES_NO_QUESTIONS.flatMap((q) => [`yn_${q.key}`, ...(EXPLAIN.has(q.key) ? [`ynExplain_${q.key}`] : [])]);
-export const EXTRA_FIELD_NAMES: string[] = [...EXTRA_SECTIONS.flatMap((s) => s.fields.map((f) => f.name)), ...YN_FIELD_NAMES];
+export const FOLLOWUP_FIELD_NAMES: string[] = Object.keys(FOLLOWUP_PARENT);
+export const EXTRA_FIELD_NAMES: string[] = [...EXTRA_SECTIONS.flatMap((s) => s.fields.map((f) => f.name)), ...YN_FIELD_NAMES, ...FOLLOWUP_FIELD_NAMES];
 export const EXTRA_DEFAULTS: QValues = Object.fromEntries(EXTRA_FIELD_NAMES.map((n) => [n, ""]));
 
 export function pruneEmpty(v: QValues): QValues {
-  return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== ""));
+  // Blank values are never sent; a follow-up is dropped unless its parent question is still answered Yes.
+  return Object.fromEntries(Object.entries(v).filter(([k, x]) => x !== "" && (!FOLLOWUP_PARENT[k] || v[FOLLOWUP_PARENT[k]] === "Yes")));
 }
 
 function Radios({ name, value, onChange }: { name: string; value: string; onChange: (n: string, v: string) => void }) {
@@ -638,6 +703,47 @@ function Radios({ name, value, onChange }: { name: string; value: string; onChan
           <span>{o}</span>
         </label>
       ))}
+    </div>
+  );
+}
+
+function FollowupInput({ f, value, onChange, inputClass, labelClass }: { f: Followup; value: string; onChange: (n: string, v: string) => void; inputClass: string; labelClass: string }) {
+  if (f.kind === "check") {
+    return (
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" name={f.name} checked={value === "Yes"} onChange={(e) => onChange(f.name, e.target.checked ? "Yes" : "")} /> {f.label}
+      </label>
+    );
+  }
+  if (f.kind === "multi") {
+    const opts = f.options || [];
+    const picked = value ? value.split(", ") : [];
+    return (
+      <fieldset>
+        <legend className={labelClass}>{f.label}</legend>
+        <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          {opts.map((o) => (
+            <label key={o} className="flex items-center gap-2">
+              <input type="checkbox" checked={picked.includes(o)} onChange={(e) => onChange(f.name, opts.filter((x) => (x === o ? e.target.checked : picked.includes(x))).join(", "))} /> {o}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    );
+  }
+  return (
+    <div>
+      <label htmlFor={f.name} className={labelClass}>{f.label}</label>
+      {f.kind === "textarea" ? (
+        <textarea id={f.name} name={f.name} rows={2} maxLength={300} value={value} onChange={(e) => onChange(f.name, e.target.value)} className={inputClass} />
+      ) : f.kind === "select" || f.kind === "yn" ? (
+        <select id={f.name} name={f.name} value={value} onChange={(e) => onChange(f.name, e.target.value)} className={inputClass}>
+          <option value="">Select…</option>
+          {(f.kind === "yn" ? ["Yes", "No"] : f.options || []).map((o) => <option key={o} value={o}>{o}</option>)}
+        </select>
+      ) : (
+        <input id={f.name} name={f.name} type={f.kind === "date" ? "date" : "text"} value={value} inputMode={f.inputMode as never} onChange={(e) => onChange(f.name, e.target.value)} className={inputClass} />
+      )}
     </div>
   );
 }
@@ -684,6 +790,12 @@ export function QuoteExtraFields({ values, onChange, inputClass, labelClass, hea
               <Radios name={name} value={values[name] ?? ""} onChange={onChange}/>
               {EXPLAIN.has(q.key) && values[name] === "Yes" && (
                 <textarea name={ex} rows={2} maxLength={136} value={values[ex] ?? ""} placeholder="Please explain" onChange={(e) => onChange(ex, e.target.value)} className={`${inputClass} mt-2`} />
+              )}
+              {values[name] === "Yes" && FOLLOWUPS[q.key] && (
+                <div className="mt-3 space-y-3 border-l-2 pl-4">
+                  <p className="text-xs text-[#78716c]">Optional details</p>
+                  {FOLLOWUPS[q.key].map((f) => <FollowupInput key={f.name} f={f} value={values[f.name] ?? ""} onChange={onChange} inputClass={inputClass} labelClass={labelClass} />)}
+                </div>
               )}
             </div>
           );
