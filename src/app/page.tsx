@@ -23,6 +23,7 @@ export const metadata: Metadata = {
   title: "Concrete Lifting Insurance | Spray Foam & Mud Jacking Coverage",
   description:
     "Specialized insurance for concrete lifting contractors. Coverage for spray foam lifting, mud jacking, general liability, workers comp, and equipment. Get a free quote in minutes.",
+  alternates: { canonical: "https://concreteliftinginsurance.com/" },
 };
 
 const services = [
